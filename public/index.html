@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Dois Quadradinhos</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: #0a0f1e;
+    color: #e6edf7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    min-height: 100vh;
+    touch-action: none; /* impede o navegador de rolar quando arrastamos no celular */
+  }
+  h1 { font-size: 1.1rem; font-weight: 700; }
+  #status { font-size: .8rem; color: #ffd166; min-height: 1.2em; }
+  #palco {
+    background: #0e1730;
+    border: 2px solid #1a2a40;
+    border-radius: 12px;
+    touch-action: none;
+  }
+  p.dica { font-size: .75rem; color: #5a7a9a; text-align: center; max-width: 320px; }
+</style>
+</head>
+<body>
+  <h1>🟦 Dois Quadradinhos</h1>
+  <div id="status">conectando…</div>
+  <canvas id="palco" width="320" height="320"></canvas>
+  <p class="dica">Arraste o SEU quadrado (o que tem borda branca). Abra esta mesma página em outro aparelho e veja ele mover aqui.</p>
+
+  <!-- Carrega a biblioteca Socket.IO que o servidor disponibiliza -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();              // abre a "linha" com o servidor
+    const canvas = document.getElementById("palco");
+    const ctx = canvas.getContext("2d");
+    const status = document.getElementById("status");
+
+    let meuId = null;
+    let jogadores = {};               // { id: {x, y, cor} }
+    const TAM = 36;                   // lado do quadradinho
+
+    // ── Recebe o estado inicial assim que conecta ──
+    socket.on("estado_inicial", (d) => {
+      meuId = d.id;
+      jogadores = d.jogadores;
+      status.textContent = "conectado — você é o quadrado de borda branca";
+      desenhar();
+    });
+
+    socket.on("entrou", (d) => { jogadores[d.id] = d.dados; desenhar(); });
+    socket.on("saiu", (d) => { delete jogadores[d.id]; desenhar(); });
+
+    // ── Outro aparelho moveu o quadrado dele ──
+    socket.on("moveu", (d) => {
+      if (jogadores[d.id]) { jogadores[d.id].x = d.x; jogadores[d.id].y = d.y; desenhar(); }
+    });
+
+    socket.on("disconnect", () => { status.textContent = "desconectado — o servidor caiu?"; });
+
+    // ── Desenha todos os quadradinhos ──
+    function desenhar() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const id in jogadores) {
+        const j = jogadores[id];
+        ctx.fillStyle = j.cor;
+        ctx.fillRect(j.x - TAM/2, j.y - TAM/2, TAM, TAM);
+        if (id === meuId) {           // o meu ganha borda branca
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(j.x - TAM/2, j.y - TAM/2, TAM, TAM);
+        }
+      }
+    }
+
+    // ── Mover: arrastar com mouse ou dedo move o MEU quadrado ──
+    function moverPara(clientX, clientY) {
+      if (!meuId || !jogadores[meuId]) return;
+      const r = canvas.getBoundingClientRect();
+      const x = Math.max(TAM/2, Math.min(canvas.width  - TAM/2, clientX - r.left));
+      const y = Math.max(TAM/2, Math.min(canvas.height - TAM/2, clientY - r.top));
+      jogadores[meuId].x = x;
+      jogadores[meuId].y = y;
+      desenhar();
+      socket.emit("mover", { x, y });  // avisa o servidor → ele repassa aos outros
+    }
+
+    let arrastando = false;
+    canvas.addEventListener("mousedown", () => arrastando = true);
+    window.addEventListener("mouseup", () => arrastando = false);
+    window.addEventListener("mousemove", (e) => { if (arrastando) moverPara(e.clientX, e.clientY); });
+
+    canvas.addEventListener("touchstart", (e) => { e.preventDefault(); const t = e.touches[0]; moverPara(t.clientX, t.clientY); });
+    canvas.addEventListener("touchmove",  (e) => { e.preventDefault(); const t = e.touches[0]; moverPara(t.clientX, t.clientY); });
+  </script>
+</body>
+</html>
