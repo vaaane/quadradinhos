@@ -55,8 +55,9 @@ io.on("connection", (socket) => {
   });
 });
 
-// Sobe o servidor na porta 3000, ouvindo em TODAS as interfaces de rede
-// (0.0.0.0) — é isso que permite o celular acessar pelo IP do PC.
+// Porta: no Render (e em qualquer hospedagem) o serviço informa a porta
+// pela variável de ambiente PORT. Localmente ela não existe, então caímos
+// no 3000. NUNCA fixe a porta em produção — o Render escolhe a dele.
 const PORTA = process.env.PORT || 3000;
 server.listen(PORTA, "0.0.0.0", () => {
   console.log("\n  Servidor no ar! Abra no MESMO Wi-Fi:\n");
